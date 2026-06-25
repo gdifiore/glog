@@ -9,6 +9,7 @@ FetchContent_MakeAvailable(googletest)
 
 add_executable(glog_tests
     git_test.cpp
+    ${CMAKE_SOURCE_DIR}/src/git.cpp
 )
 target_include_directories(glog_tests PRIVATE ${CMAKE_SOURCE_DIR}/include)
 target_link_libraries(glog_tests PRIVATE GTest::gtest_main)

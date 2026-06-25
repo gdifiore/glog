@@ -91,18 +91,18 @@ void handle_diff_keys(AppState &s, int ch, int pane_h)
     int half    = std::max(1, visible / 2);
     double t    = now_sec();
 
-    auto scroll = [&](int delta) {
+    auto advance = [&](int delta) {
         s.diff.scroll = std::clamp(s.diff.scroll + delta, 0, std::max(0, n - visible));
     };
 
     switch (ch) {
-    case 'j': case KEY_DOWN:                scroll(+1);       break;
-    case 'k': case KEY_UP:                  scroll(-1);       break;
-    case 'G':  s.diff.scroll = std::max(0, n - visible);     break;
-    case 4  /* Ctrl-D */:                   scroll(+half);    break;
-    case 21 /* Ctrl-U */:                   scroll(-half);    break;
-    case KEY_NPAGE:                         scroll(+visible); break;
-    case KEY_PPAGE:                         scroll(-visible); break;
+    case 'j': case KEY_DOWN:                advance(+1);       break;
+    case 'k': case KEY_UP:                  advance(-1);       break;
+    case 'G':  s.diff.scroll = std::max(0, n - visible);      break;
+    case 4  /* Ctrl-D */:                   advance(+half);    break;
+    case 21 /* Ctrl-U */:                   advance(-half);    break;
+    case KEY_NPAGE:                         advance(+visible); break;
+    case KEY_PPAGE:                         advance(-visible); break;
     case 'g':
         if (s.vim.pending_g && (t - s.vim.pending_g_time) < 1.0) {
             s.diff.scroll   = 0;
