@@ -27,6 +27,7 @@ add_executable(glog
     src/main.cpp
     src/app.cpp
     src/git.cpp
+    src/util.cpp
     src/ui/ui.cpp
     src/ui/log_pane.cpp
     src/ui/diff_pane.cpp

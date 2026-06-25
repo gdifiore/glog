@@ -44,11 +44,16 @@ void draw_log_pane(WINDOW *win, const AppState &state)
         if (static_cast<int>(subject.size()) > subject_w)
             subject = subject.substr(0, subject_w - 1) + "~";
 
-        mvwprintw(win, i + 1, 0, "%-8s %-10s %-*s",
-                  hash8.c_str(), c.date.c_str(), subject_w, subject.c_str());
+        // No trailing space padding — avoids polluting terminal rows with
+        // spaces that bleed into mouse selections of the diff pane.
+        mvwprintw(win, i + 1, 0, "%-8s %-10s %s",
+                  hash8.c_str(), c.date.c_str(), subject.c_str());
 
-        if (selected)
+        // Extend the selection highlight to end-of-line without writing spaces.
+        if (selected) {
+            wclrtoeol(win);
             wattroff(win, COLOR_PAIR(CP_SELECTED));
+        }
     }
 }
 

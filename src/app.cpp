@@ -2,6 +2,7 @@
 #include "glog/git.hpp"
 #include "glog/state.hpp"
 #include "glog/ui.hpp"
+#include "glog/util.hpp"
 
 #include <ncurses.h>
 #include <spdlog/spdlog.h>
@@ -117,21 +118,22 @@ void handle_diff_keys(AppState &s, int ch, int pane_h)
     if (ch != 'g') s.vim.pending_g = false;
 }
 
-// Append one character to the search query during interactive search.
+// Handle a keypress during interactive search.
+// Results update live on every edit; Enter/ESC exit search mode.
 void handle_search_input(AppState &s, int ch)
 {
     switch (ch) {
     case 27 /* ESC */:
-        s.search.active = false;
+        s.search.active  = false;
         s.search.query.clear();
-        break;
-    case '\n': case KEY_ENTER:
-        s.search.results  = search_commits(s.commits, s.search.query);
-        s.search.active   = false;
-        s.log.selected    = 0;
-        s.log.scroll      = 0;
+        s.search.results.clear();
+        s.log.selected   = 0;
+        s.log.scroll     = 0;
         s.needs_diff_reload = true;
-        break;
+        return;
+    case '\n': case KEY_ENTER:
+        s.search.active = false;
+        return;
     case KEY_BACKSPACE: case 127:
         if (!s.search.query.empty())
             s.search.query.pop_back();
@@ -141,6 +143,12 @@ void handle_search_input(AppState &s, int ch)
             s.search.query += static_cast<char>(ch);
         break;
     }
+
+    // Live filter: update results after every edit.
+    s.search.results  = search_commits(s.commits, s.search.query);
+    s.log.selected    = 0;
+    s.log.scroll      = 0;
+    s.needs_diff_reload = true;
 }
 
 } // namespace
@@ -205,16 +213,10 @@ int run_app(const std::string &repo_path)
             state.needs_diff_reload = true;
             break;
         case 'y': {
+            // Always copies the selected commit hash regardless of focused pane.
             const auto &commits = visible_commits(state);
-            if (!commits.empty()) {
-                // git hashes are hex-only — no shell injection risk.
-                const std::string &h = commits[state.log.selected].hash;
-                std::string cmd = "printf '%s' " + h +
-                    " | xclip -selection clipboard 2>/dev/null"
-                    " || printf '%s' " + h +
-                    " | xsel --clipboard --input 2>/dev/null";
-                (void)std::system(cmd.c_str());
-            }
+            if (!commits.empty())
+                osc52_copy(commits[state.log.selected].hash);
             break;
         }
         case KEY_RESIZE:
