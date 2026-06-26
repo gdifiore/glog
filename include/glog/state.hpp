@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace glog
@@ -29,6 +31,12 @@ struct DiffPane {
     int scroll       = 0;
     int cursor       = 0;          // focused line (absolute index into diff_lines)
     std::optional<int> visual_start; // set when V is active; anchor line
+
+    // Returns {lo, hi} inclusive line range of the current visual selection.
+    // Only call when visual_start.has_value().
+    std::pair<int,int> visual_range() const {
+        return { std::min(*visual_start, cursor), std::max(*visual_start, cursor) };
+    }
 };
 
 enum class Focus { Log, Diff };
@@ -36,7 +44,7 @@ enum class Focus { Log, Diff };
 struct SearchState {
     bool        active = false;
     std::string query;
-    // Non-empty when a search has been committed (Enter pressed).
+    // Non-empty during live search and after committing with Enter.
     std::vector<Commit> results;
 };
 

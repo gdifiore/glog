@@ -119,9 +119,6 @@ void handle_diff_keys(AppState &s, int ch, int pane_h)
         else
             s.diff.visual_start = s.diff.cursor;
         break;
-    case 27 /* ESC */:
-        s.diff.visual_start.reset();
-        break;
     case 'g':
         if (s.vim.pending_g && (t - s.vim.pending_g_time) < 1.0) {
             s.diff.cursor   = 0;
@@ -142,11 +139,13 @@ void handle_search_input(AppState &s, int ch)
 {
     switch (ch) {
     case 27 /* ESC */:
-        s.search.active  = false;
+        s.search.active = false;
+        if (!s.search.query.empty()) {
+            s.log.selected = 0;
+            s.log.scroll   = 0;
+        }
         s.search.query.clear();
         s.search.results.clear();
-        s.log.selected   = 0;
-        s.log.scroll     = 0;
         s.needs_diff_reload = true;
         return;
     case '\n': case KEY_ENTER:
@@ -189,6 +188,8 @@ int run_app(const std::string &repo_path)
         getmaxyx(stdscr, rows, cols);
         int pane_h = rows - 1;
 
+        clamp_log_scroll(state, pane_h);
+
         if (state.needs_diff_reload) {
             const auto &commits = visible_commits(state);
             if (!commits.empty() && state.log.selected < static_cast<int>(commits.size())) {
@@ -200,7 +201,6 @@ int run_app(const std::string &repo_path)
             state.needs_diff_reload = false;
         }
 
-        clamp_log_scroll(state, pane_h);
         clamp_diff_scroll(state, pane_h);
         draw_all(wins, state);
 
@@ -225,30 +225,36 @@ int run_app(const std::string &repo_path)
             state.search.results.clear();
             break;
         case 27 /* ESC */:
-            // Clear search results and return to full log.
-            state.search.results.clear();
-            state.search.query.clear();
-            state.log.selected  = 0;
-            state.log.scroll    = 0;
-            state.needs_diff_reload = true;
+            state.vim.pending_g = false;
+            if (state.focus == Focus::Diff && state.diff.visual_start.has_value()) {
+                state.diff.visual_start.reset();
+            } else {
+                state.search.results.clear();
+                state.search.query.clear();
+                state.log.selected  = 0;
+                state.log.scroll    = 0;
+                state.needs_diff_reload = true;
+            }
             break;
         case 'y': {
             if (state.focus == Focus::Diff) {
                 std::string text;
                 if (state.diff.visual_start.has_value()) {
-                    int lo = std::min(*state.diff.visual_start, state.diff.cursor);
-                    int hi = std::max(*state.diff.visual_start, state.diff.cursor);
+                    auto [lo, hi] = state.diff.visual_range();
                     for (int i = lo; i <= hi && i < static_cast<int>(state.diff_lines.size()); ++i) {
                         text += state.diff_lines[i];
                         text += '\n';
                     }
+                    if (!text.empty())
+                        copy_to_clipboard(text);
                     state.diff.visual_start.reset();
                 } else {
                     int cur = state.diff.cursor;
-                    if (cur < static_cast<int>(state.diff_lines.size()))
+                    if (cur < static_cast<int>(state.diff_lines.size())) {
                         text = state.diff_lines[cur] + '\n';
+                        copy_to_clipboard(text);
+                    }
                 }
-                copy_to_clipboard(text);
             } else {
                 const auto &commits = visible_commits(state);
                 if (!commits.empty())
