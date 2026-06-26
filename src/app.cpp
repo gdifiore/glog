@@ -163,9 +163,9 @@ void handle_search_input(AppState &s, int ch)
     }
 
     // Live filter: update results after every edit.
-    s.search.results  = search_commits(s.commits, s.search.query);
-    s.log.selected    = 0;
-    s.log.scroll      = 0;
+    // Don't reset selected — clamp_log_scroll bounds it to the new result count,
+    // preserving position when the user widens a query or hits backspace.
+    s.search.results    = search_commits(s.commits, s.search.query);
     s.needs_diff_reload = true;
 }
 

@@ -36,20 +36,14 @@ std::string base64_encode(const std::string &in)
     return out;
 }
 
-// Returns true if the command exists in PATH.
-bool has_cmd(const char *cmd)
-{
-    std::string check = std::string("command -v ") + cmd + " >/dev/null 2>&1";
-    return std::system(check.c_str()) == 0;
-}
-
 // Pipe text into a clipboard utility (xclip, xsel, wl-copy).
+// Returns false if the command is not found, the pipe fails, or the write is short.
 bool pipe_to_cmd(const std::string &text, const char *cmd)
 {
     FILE *p = popen(cmd, "w");
     if (!p) return false;
-    fwrite(text.data(), 1, text.size(), p);
-    return pclose(p) == 0;
+    bool ok = fwrite(text.data(), 1, text.size(), p) == text.size();
+    return pclose(p) == 0 && ok;
 }
 
 } // namespace
@@ -63,7 +57,14 @@ void copy_to_clipboard(const std::string &text)
         std::string seq = "\033]52;c;" + base64_encode(text) + "\a";
         int fd = open("/dev/tty", O_WRONLY | O_CLOEXEC);
         if (fd >= 0) {
-            (void)write(fd, seq.data(), seq.size());
+            const char *ptr = seq.data();
+            size_t remaining = seq.size();
+            while (remaining > 0) {
+                ssize_t n = write(fd, ptr, remaining);
+                if (n <= 0) break;
+                ptr      += n;
+                remaining -= static_cast<size_t>(n);
+            }
             close(fd);
         }
     }
@@ -75,12 +76,9 @@ void copy_to_clipboard(const std::string &text)
     const char *wayland   = getenv("WAYLAND_DISPLAY");
 
     if (wayland && *wayland) {
-        if (has_cmd("wl-copy"))
-            pipe_to_cmd(text, "wl-copy");
+        pipe_to_cmd(text, "wl-copy");
     } else if (display && *display) {
-        if (has_cmd("xclip"))
-            pipe_to_cmd(text, "xclip -selection clipboard");
-        else if (has_cmd("xsel"))
+        if (!pipe_to_cmd(text, "xclip -selection clipboard"))
             pipe_to_cmd(text, "xsel --clipboard --input");
     }
 }
