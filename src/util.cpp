@@ -1,5 +1,6 @@
 #include "glog/util.hpp"
 
+#include <cstdio>
 #include <fcntl.h>
 #include <string>
 #include <unistd.h>
@@ -35,19 +36,53 @@ std::string base64_encode(const std::string &in)
     return out;
 }
 
+// Returns true if the command exists in PATH.
+bool has_cmd(const char *cmd)
+{
+    std::string check = std::string("command -v ") + cmd + " >/dev/null 2>&1";
+    return std::system(check.c_str()) == 0;
+}
+
+// Pipe text into a clipboard utility (xclip, xsel, wl-copy).
+bool pipe_to_cmd(const std::string &text, const char *cmd)
+{
+    FILE *p = popen(cmd, "w");
+    if (!p) return false;
+    fwrite(text.data(), 1, text.size(), p);
+    return pclose(p) == 0;
+}
+
 } // namespace
 
-void osc52_copy(const std::string &text)
+void copy_to_clipboard(const std::string &text)
 {
-    std::string seq = "\033]52;c;" + base64_encode(text) + "\a";
+    // 1. OSC 52 — works in kitty, WezTerm, iTerm2, tmux with set-clipboard.
+    //    xterm needs AllowWindowOps, which is often off, so this may silently
+    //    fail; the X11 fallback below catches that case.
+    {
+        std::string seq = "\033]52;c;" + base64_encode(text) + "\a";
+        int fd = open("/dev/tty", O_WRONLY | O_CLOEXEC);
+        if (fd >= 0) {
+            (void)write(fd, seq.data(), seq.size());
+            close(fd);
+        }
+    }
 
-    // Write directly to the terminal device so the sequence bypasses
-    // ncurses' output buffer and any stdout redirection.
-    int fd = open("/dev/tty", O_WRONLY | O_CLOEXEC);
-    if (fd < 0)
-        return;
-    (void)write(fd, seq.data(), seq.size());
-    close(fd);
+    // 2. X11 / Wayland fallback — use the first available clipboard utility.
+    //    Runs only when a display server is reachable so it's a no-op over
+    //    plain SSH without X forwarding.
+    const char *display   = getenv("DISPLAY");
+    const char *wayland   = getenv("WAYLAND_DISPLAY");
+
+    if (wayland && *wayland) {
+        if (has_cmd("wl-copy"))
+            pipe_to_cmd(text, "wl-copy");
+    } else if (display && *display) {
+        if (has_cmd("xclip"))
+            pipe_to_cmd(text, "xclip -selection clipboard");
+        else if (has_cmd("xsel"))
+            pipe_to_cmd(text, "xsel --clipboard --input");
+    }
 }
 
 } // namespace glog

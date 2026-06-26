@@ -29,8 +29,8 @@ void draw_status_bar(WINDOW *win, const AppState &state)
 
     std::string pos  = std::to_string(sel) + "/" + std::to_string(n);
     std::string mode = (state.focus == Focus::Log)
-        ? "  j/k move  Tab focus-diff  / search  y yank  q quit"
-        : "  j/k scroll  Tab focus-log  q quit";
+        ? "  j/k move  Tab focus-diff  / search  y yank-hash  q quit"
+        : "  j/k scroll  Tab focus-log  y yank-diff  q quit";
 
     std::string left = " glog  " + pos;
     int pad = w - static_cast<int>(left.size()) - static_cast<int>(mode.size());

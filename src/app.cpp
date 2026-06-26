@@ -213,10 +213,18 @@ int run_app(const std::string &repo_path)
             state.needs_diff_reload = true;
             break;
         case 'y': {
-            // Always copies the selected commit hash regardless of focused pane.
-            const auto &commits = visible_commits(state);
-            if (!commits.empty())
-                osc52_copy(commits[state.log.selected].hash);
+            if (state.focus == Focus::Diff) {
+                std::string text;
+                for (const auto &l : state.diff_lines) {
+                    text += l;
+                    text += '\n';
+                }
+                copy_to_clipboard(text);
+            } else {
+                const auto &commits = visible_commits(state);
+                if (!commits.empty())
+                    copy_to_clipboard(commits[state.log.selected].hash);
+            }
             break;
         }
         case KEY_RESIZE:
