@@ -1,6 +1,7 @@
 #include "glog/util.hpp"
 
 #include <cstdio>
+#include <cwchar>
 #include <fcntl.h>
 #include <string>
 #include <unistd.h>
@@ -19,7 +20,7 @@ std::string base64_encode(const std::string &in)
     std::string out;
     out.reserve(((in.size() + 2) / 3) * 4);
 
-    int val = 0, bits = -6;
+    unsigned int val = 0; int bits = -6;
     for (unsigned char c : in) {
         val   = (val << 8) + c;
         bits += 8;
@@ -81,6 +82,26 @@ void copy_to_clipboard(const std::string &text)
         if (!pipe_to_cmd(text, "xclip -selection clipboard"))
             pipe_to_cmd(text, "xsel --clipboard --input");
     }
+}
+
+size_t utf8_cols_to_bytes(const std::string &s, int max_cols)
+{
+    const char *p   = s.c_str();
+    const char *end = p + s.size();
+    int cols = 0;
+    while (p < end && cols < max_cols) {
+        wchar_t wc;
+        std::mbstate_t st{};
+        size_t n = std::mbrtowc(&wc, p, static_cast<size_t>(end - p), &st);
+        if (n == 0 || n == static_cast<size_t>(-1) || n == static_cast<size_t>(-2))
+            break;
+        int cw = wcwidth(wc);
+        if (cw < 0) cw = 1;
+        if (cols + cw > max_cols) break;
+        cols += cw;
+        p    += n;
+    }
+    return static_cast<size_t>(p - s.c_str());
 }
 
 } // namespace glog

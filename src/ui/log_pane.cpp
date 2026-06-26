@@ -1,4 +1,5 @@
 #include "glog/ui.hpp"
+#include "glog/util.hpp"
 
 #include <ncurses.h>
 #include <string>
@@ -41,8 +42,9 @@ void draw_log_pane(WINDOW *win, const AppState &state)
         if (subject_w < 2) subject_w = 2;
 
         std::string subject = c.subject;
-        if (static_cast<int>(subject.size()) > subject_w)
-            subject = subject.substr(0, subject_w - 1) + "~";
+        size_t byte_limit = utf8_cols_to_bytes(subject, subject_w - 1);
+        if (subject.size() > byte_limit)
+            subject = subject.substr(0, byte_limit) + "~";
 
         // No trailing space padding — avoids polluting terminal rows with
         // spaces that bleed into mouse selections of the diff pane.

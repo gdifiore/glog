@@ -1,5 +1,6 @@
 #include "glog/ui.hpp"
 
+#include <clocale>
 #include <ncurses.h>
 
 namespace glog
@@ -7,6 +8,7 @@ namespace glog
 
 void init_curses()
 {
+    std::setlocale(LC_ALL, "");
     initscr();
     cbreak();
     noecho();

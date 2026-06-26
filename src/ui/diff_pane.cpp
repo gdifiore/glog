@@ -1,4 +1,5 @@
 #include "glog/ui.hpp"
+#include "glog/util.hpp"
 
 #include <ncurses.h>
 #include <string>
@@ -54,9 +55,10 @@ void draw_diff_pane(WINDOW *win, const AppState &state)
     const int   cursor  = state.diff.cursor;
 
     int sel_lo = -1, sel_hi = -1;
-    if (state.diff.visual_start.has_value()) {
-        sel_lo = std::min(*state.diff.visual_start, cursor);
-        sel_hi = std::max(*state.diff.visual_start, cursor);
+    if (focused && state.diff.visual_start.has_value()) {
+        auto [lo, hi] = state.diff.visual_range();
+        sel_lo = lo;
+        sel_hi = hi;
     }
 
     for (int i = 0; i < visible; ++i) {
@@ -66,12 +68,13 @@ void draw_diff_pane(WINDOW *win, const AppState &state)
 
         const auto &line = lines[idx];
 
-        // Truncate to window width to avoid ncurses wrapping artifacts.
+        // Truncate to window width (column-aware) to avoid ncurses wrapping artifacts.
         std::string display = line;
-        if (static_cast<int>(display.size()) >= w)
-            display = display.substr(0, w - 1);
+        size_t byte_limit = utf8_cols_to_bytes(display, w - 1);
+        if (display.size() > byte_limit)
+            display = display.substr(0, byte_limit);
 
-        bool is_cursor   = (idx == cursor);
+        bool is_cursor   = focused && (idx == cursor);
         bool is_selected = (sel_lo >= 0 && idx >= sel_lo && idx <= sel_hi);
 
         if (is_selected || is_cursor) {

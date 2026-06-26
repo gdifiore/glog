@@ -11,6 +11,11 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
 endif()
 
 find_package(Curses REQUIRED)
+# Prefer ncursesw for correct UTF-8 / wide-character rendering.
+find_library(NCURSESW_LIB NAMES ncursesw)
+if(NCURSESW_LIB)
+    set(CURSES_LIBRARIES ${NCURSESW_LIB})
+endif()
 
 include(FetchContent)
 FetchContent_Declare(spdlog
