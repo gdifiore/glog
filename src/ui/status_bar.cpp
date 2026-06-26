@@ -28,9 +28,14 @@ void draw_status_bar(WINDOW *win, const AppState &state)
     int sel = n > 0 ? state.log.selected + 1 : 0;
 
     std::string pos  = std::to_string(sel) + "/" + std::to_string(n);
-    std::string mode = (state.focus == Focus::Log)
-        ? "  j/k move  Tab focus-diff  / search  y yank-hash  q quit"
-        : "  j/k scroll  Tab focus-log  y yank-diff  q quit";
+    std::string mode;
+    if (state.focus == Focus::Log) {
+        mode = "  j/k move  Tab focus-diff  / search  y yank-hash  q quit";
+    } else if (state.diff.visual_start.has_value()) {
+        mode = "  j/k extend  y yank-selection  V cancel  Tab focus-log  q quit";
+    } else {
+        mode = "  j/k move  V select  y yank-line  Tab focus-log  q quit";
+    }
 
     std::string left = " glog  " + pos;
     int pad = w - static_cast<int>(left.size()) - static_cast<int>(mode.size());

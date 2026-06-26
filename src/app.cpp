@@ -44,6 +44,15 @@ void clamp_diff_scroll(AppState &s, int pane_h)
     int n        = static_cast<int>(s.diff_lines.size());
     int visible  = pane_h - 1;
     int max_scrl = std::max(0, n - visible);
+
+    s.diff.cursor = std::clamp(s.diff.cursor, 0, std::max(0, n - 1));
+
+    // Keep cursor visible — scroll to follow it.
+    if (s.diff.cursor < s.diff.scroll)
+        s.diff.scroll = s.diff.cursor;
+    if (s.diff.cursor >= s.diff.scroll + visible)
+        s.diff.scroll = s.diff.cursor - visible + 1;
+
     s.diff.scroll = std::clamp(s.diff.scroll, 0, max_scrl);
 }
 
@@ -92,21 +101,30 @@ void handle_diff_keys(AppState &s, int ch, int pane_h)
     int half    = std::max(1, visible / 2);
     double t    = now_sec();
 
-    auto advance = [&](int delta) {
-        s.diff.scroll = std::clamp(s.diff.scroll + delta, 0, std::max(0, n - visible));
+    auto move_cursor = [&](int delta) {
+        s.diff.cursor = std::clamp(s.diff.cursor + delta, 0, std::max(0, n - 1));
     };
 
     switch (ch) {
-    case 'j': case KEY_DOWN:                advance(+1);       break;
-    case 'k': case KEY_UP:                  advance(-1);       break;
-    case 'G':  s.diff.scroll = std::max(0, n - visible);      break;
-    case 4  /* Ctrl-D */:                   advance(+half);    break;
-    case 21 /* Ctrl-U */:                   advance(-half);    break;
-    case KEY_NPAGE:                         advance(+visible); break;
-    case KEY_PPAGE:                         advance(-visible); break;
+    case 'j': case KEY_DOWN:   move_cursor(+1);       break;
+    case 'k': case KEY_UP:     move_cursor(-1);        break;
+    case 'G':                  s.diff.cursor = std::max(0, n - 1); break;
+    case 4  /* Ctrl-D */:      move_cursor(+half);     break;
+    case 21 /* Ctrl-U */:      move_cursor(-half);     break;
+    case KEY_NPAGE:            move_cursor(+visible);  break;
+    case KEY_PPAGE:            move_cursor(-visible);  break;
+    case 'V':
+        if (s.diff.visual_start.has_value())
+            s.diff.visual_start.reset();   // toggle off
+        else
+            s.diff.visual_start = s.diff.cursor;
+        break;
+    case 27 /* ESC */:
+        s.diff.visual_start.reset();
+        break;
     case 'g':
         if (s.vim.pending_g && (t - s.vim.pending_g_time) < 1.0) {
-            s.diff.scroll   = 0;
+            s.diff.cursor   = 0;
             s.vim.pending_g = false;
         } else {
             s.vim.pending_g      = true;
@@ -176,6 +194,8 @@ int run_app(const std::string &repo_path)
             if (!commits.empty() && state.log.selected < static_cast<int>(commits.size())) {
                 state.diff_lines    = load_diff(repo_path, commits[state.log.selected].hash);
                 state.diff.scroll   = 0;
+                state.diff.cursor   = 0;
+                state.diff.visual_start.reset();
             }
             state.needs_diff_reload = false;
         }
@@ -215,9 +235,18 @@ int run_app(const std::string &repo_path)
         case 'y': {
             if (state.focus == Focus::Diff) {
                 std::string text;
-                for (const auto &l : state.diff_lines) {
-                    text += l;
-                    text += '\n';
+                if (state.diff.visual_start.has_value()) {
+                    int lo = std::min(*state.diff.visual_start, state.diff.cursor);
+                    int hi = std::max(*state.diff.visual_start, state.diff.cursor);
+                    for (int i = lo; i <= hi && i < static_cast<int>(state.diff_lines.size()); ++i) {
+                        text += state.diff_lines[i];
+                        text += '\n';
+                    }
+                    state.diff.visual_start.reset();
+                } else {
+                    int cur = state.diff.cursor;
+                    if (cur < static_cast<int>(state.diff_lines.size()))
+                        text = state.diff_lines[cur] + '\n';
                 }
                 copy_to_clipboard(text);
             } else {

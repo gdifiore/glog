@@ -26,7 +26,9 @@ struct LogPane {
 };
 
 struct DiffPane {
-    int scroll = 0;
+    int scroll       = 0;
+    int cursor       = 0;          // focused line (absolute index into diff_lines)
+    std::optional<int> visual_start; // set when V is active; anchor line
 };
 
 enum class Focus { Log, Diff };

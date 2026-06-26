@@ -48,9 +48,16 @@ void draw_diff_pane(WINDOW *win, const AppState &state)
     mvwprintw(win, 0, 0, "%-*s", w, title.c_str());
     wattroff(win, A_BOLD | A_REVERSE);
 
-    const auto &lines  = state.diff_lines;
+    const auto &lines   = state.diff_lines;
     const int   visible = h - 1;
     const int   scroll  = state.diff.scroll;
+    const int   cursor  = state.diff.cursor;
+
+    int sel_lo = -1, sel_hi = -1;
+    if (state.diff.visual_start.has_value()) {
+        sel_lo = std::min(*state.diff.visual_start, cursor);
+        sel_hi = std::max(*state.diff.visual_start, cursor);
+    }
 
     for (int i = 0; i < visible; ++i) {
         int idx = scroll + i;
@@ -58,18 +65,25 @@ void draw_diff_pane(WINDOW *win, const AppState &state)
             break;
 
         const auto &line = lines[idx];
-        int attr = diff_line_attr(line);
-
-        if (attr) wattron(win, attr);
 
         // Truncate to window width to avoid ncurses wrapping artifacts.
         std::string display = line;
         if (static_cast<int>(display.size()) >= w)
             display = display.substr(0, w - 1);
 
-        mvwprintw(win, i + 1, 0, "%s", display.c_str());
+        bool is_cursor   = (idx == cursor);
+        bool is_selected = (sel_lo >= 0 && idx >= sel_lo && idx <= sel_hi);
 
-        if (attr) wattroff(win, attr);
+        if (is_selected || is_cursor) {
+            wattron(win, A_REVERSE);
+            mvwprintw(win, i + 1, 0, "%-*s", w, display.c_str());
+            wattroff(win, A_REVERSE);
+        } else {
+            int attr = diff_line_attr(line);
+            if (attr) wattron(win, attr);
+            mvwprintw(win, i + 1, 0, "%s", display.c_str());
+            if (attr) wattroff(win, attr);
+        }
     }
 }
 
